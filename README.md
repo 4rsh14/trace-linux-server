@@ -128,7 +128,7 @@ the Arch incident — build from source meanwhile (see Quick start).
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Based on
+MIT — see [LICENSE](LICENSE) and [UPSTREAM.md](UPSTREAM.md). Based on
 [sajjadmrx/Trace](https://github.com/sajjadmrx/Trace) by sajjadmrx;
 upstream code remains © its authors.
 
