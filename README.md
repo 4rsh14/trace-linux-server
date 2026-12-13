@@ -126,6 +126,12 @@ the Arch incident — build from source meanwhile (see Quick start).
   [site](https://4rsh14.github.io/trace-mac/)
 - **Main page:** [4rsh14.github.io](https://4rsh14.github.io/)
 
+## License
+
+MIT — see [LICENSE](LICENSE). Based on
+[sajjadmrx/Trace](https://github.com/sajjadmrx/Trace) by sajjadmrx;
+upstream code remains © its authors.
+
 ## Credits
 
 Upstream: [sajjadmrx/Trace](https://github.com/sajjadmrx/Trace) (Windows, ETW).
