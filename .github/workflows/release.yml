@@ -1,0 +1,67 @@
+name: release
+
+# On a version tag (v*): build the release binary, pack a tarball and
+# publish it as a GitHub Release — that release is what
+# `trace update` downloads. workflow_dispatch runs the same build but
+# only uploads the tarball as a workflow artifact (no release).
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build release binary
+        run: cargo build --release --locked
+
+      - name: Package tarball
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            ver="${GITHUB_REF_NAME#v}"
+          else
+            ver="$(grep -m1 '^version' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')"
+          fi
+          stage="trace-linux-server-${ver}-linux-x86_64"
+          mkdir -p "$stage"
+          install -Dm755 target/release/trace-linux-server "$stage/trace-linux-server"
+          install -Dm644 packaging/trace.service "$stage/trace.service"
+          install -Dm644 packaging/trace-system.service "$stage/trace-system.service"
+          install -Dm644 LICENSE "$stage/LICENSE"
+          install -Dm644 README.md "$stage/README.md"
+          tar -czf "${stage}.tar.gz" "$stage"
+          echo "TARBALL=${stage}.tar.gz" >> "$GITHUB_ENV"
+
+      - name: Upload tarball artifact (workflow_dispatch)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.TARBALL }}
+          path: ${{ env.TARBALL }}
+
+      - name: Create GitHub Release with tarball
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" "${TARBALL}" --repo "${GITHUB_REPOSITORY}" --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" "${TARBALL}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --title "${GITHUB_REF_NAME}" \
+              --generate-notes
+          fi

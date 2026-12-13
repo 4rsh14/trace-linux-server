@@ -62,6 +62,17 @@ there (failures just print a warning). `./packaging/install.sh` /
 `trace-linux-server install|uninstall`. The packaged units live in
 [`packaging/`](packaging/) (`trace.service`, `trace-system.service`).
 
+### Updating
+
+```sh
+trace update --check   # is there a newer release?
+trace update           # download it, replace the binary, restart the service if active
+```
+
+Updates come from GitHub Releases (needs `curl`); checksums aren't
+verified yet. Source builds: `git pull` + rebuild. AUR installs
+update via `pacman`.
+
 ## Web API
 
 | Endpoint | Description |

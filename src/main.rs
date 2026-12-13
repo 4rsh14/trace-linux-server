@@ -10,6 +10,7 @@
 //!   trace-linux-server install    [--user|--system] [--addr IP:PORT]
 //!   trace-linux-server service    <start|stop|restart|status|logs> [--system]
 //!   trace-linux-server uninstall  [--user|--system]
+//!   trace-linux-server update     [--check]
 //!
 //! Modes:
 //!   (default)   web server + TUI together (TUI needs a TTY; without
@@ -30,8 +31,9 @@
 //! (or with CAP_NET_RAW) for DNS sniffing, nftables diffing, and
 //! other users' sockets/files — e.g. `sudo trace-linux-server`.
 
+use std::cmp::Ordering;
 use std::process::{Command, ExitStatus};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::time::Duration;
 
 const HELP: &str = "\
@@ -42,6 +44,7 @@ USAGE:
   trace-linux-server install [--user|--system] [--addr IP:PORT]
   trace-linux-server service <start|stop|restart|status|logs> [--system]
   trace-linux-server uninstall [--user|--system]
+  trace-linux-server update [--check]
 
 SUBCOMMANDS:
   install              Install a `trace` launcher (symlink to this binary)
@@ -56,6 +59,10 @@ SUBCOMMANDS:
                        User unit by default; --system for the system unit.
   uninstall            Remove the `trace` launcher + unit installed by
                        `install` (--user default, --system for system).
+  update [--check]     Check GitHub Releases for a newer version;
+                       without --check, download the release tarball,
+                       replace this binary, and restart the service
+                       if the trace unit is active.
 
 OPTIONS:
   --addr <IP:PORT>   web bind address (default 127.0.0.1:8787)
@@ -66,6 +73,7 @@ OPTIONS:
   --tui              force TUI even without a TTY (default: auto)
   --snapshot         collect ~2.5s, print JSON state, exit
   --export           collect ~2.5s, write JSONL log, exit
+  -V, --version      print version and exit
   -h, --help         this help
 
 Run as root for DNS sniffing / nft diffing / other users' sockets.";
@@ -107,6 +115,10 @@ fn parse_args() -> Args {
             "--tui" => args.force_tui = true,
             "--snapshot" => args.snapshot = true,
             "--export" => args.export = true,
+            "-V" | "--version" => {
+                println!("trace-linux-server {}", env!("CARGO_PKG_VERSION"));
+                std::process::exit(0);
+            }
             "-h" | "--help" => {
                 println!("{HELP}");
                 std::process::exit(0);
@@ -375,6 +387,290 @@ fn cmd_service(rest: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
+// ---------- subcommand: update ----------
+//
+// Self-update via GitHub Releases (4rsh14/trace-linux-server). There
+// is no HTTP client dependency (and std has no TLS), so — like the
+// nft/ss collectors — we shell out to `curl` and parse the JSON with
+// serde_json. Checksums are NOT verified yet; downloads ride on HTTPS
+// to GitHub only.
+
+const GITHUB_REPO: &str = "4rsh14/trace-linux-server";
+const LATEST_RELEASE_URL: &str =
+    "https://api.github.com/repos/4rsh14/trace-linux-server/releases/latest";
+
+/// Strip a leading `v` from a tag/version string ("v1.2.3" -> "1.2.3").
+fn strip_v(s: &str) -> &str {
+    s.strip_prefix('v').unwrap_or(s)
+}
+
+/// Parse a dotted numeric version into its components
+/// ("1.2.3" -> Some([1, 2, 3])); None on any non-numeric component.
+fn parse_version(s: &str) -> Option<Vec<u64>> {
+    let s = strip_v(s.trim());
+    if s.is_empty() {
+        return None;
+    }
+    s.split('.').map(|p| p.parse::<u64>().ok()).collect()
+}
+
+/// Compare two version strings component-wise; missing trailing
+/// components count as 0 ("1.2" == "1.2.0" < "1.2.1"). Unparseable
+/// input falls back to plain string comparison so the result is
+/// still deterministic.
+fn compare_versions(a: &str, b: &str) -> Ordering {
+    match (parse_version(a), parse_version(b)) {
+        (Some(x), Some(y)) => {
+            for i in 0..x.len().max(y.len()) {
+                let ord = x.get(i).copied().unwrap_or(0).cmp(&y.get(i).copied().unwrap_or(0));
+                if ord != Ordering::Equal {
+                    return ord;
+                }
+            }
+            Ordering::Equal
+        }
+        _ => strip_v(a.trim()).cmp(strip_v(b.trim())),
+    }
+}
+
+/// Extract `tag_name` from a GitHub Releases API JSON body.
+fn latest_tag_from_release_json(json: &str) -> Result<String, String> {
+    let v: serde_json::Value =
+        serde_json::from_str(json).map_err(|e| format!("invalid JSON from GitHub API: {e}"))?;
+    v.get("tag_name")
+        .and_then(|t| t.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "GitHub API response has no tag_name".to_string())
+}
+
+/// Run curl in capture mode; Err(msg) on missing binary, spawn
+/// failure, or non-zero exit (with the curl status in the message).
+fn curl_capture(args: &[&str]) -> Result<Vec<u8>, String> {
+    match Command::new("curl").args(args).output() {
+        Ok(out) if out.status.success() => Ok(out.stdout),
+        Ok(out) => Err(format!(
+            "curl failed ({}): {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr).trim()
+        )),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            Err("curl not found on PATH (install curl to use `trace update`)".to_string())
+        }
+        Err(e) => Err(format!("failed to run curl: {e}")),
+    }
+}
+
+/// Query the GitHub Releases API for the latest tag
+/// ("v1.2.3", verbatim as published).
+fn fetch_latest_tag() -> Result<String, String> {
+    let body = curl_capture(&[
+        "-fsSL",
+        "-H",
+        "Accept: application/vnd.github+json",
+        LATEST_RELEASE_URL,
+    ])?;
+    let json = String::from_utf8(body).map_err(|e| format!("GitHub API response not UTF-8: {e}"))?;
+    latest_tag_from_release_json(&json)
+}
+
+/// Is the trace systemd unit active? Err(_) = could not tell
+/// (no systemd / systemctl missing) — callers treat that as "unknown".
+fn unit_is_active(scope: Scope) -> Result<bool, String> {
+    let mut full: Vec<&str> = scope.systemctl_args();
+    full.extend_from_slice(&["is-active", "--quiet", scope.unit_name()]);
+    match Command::new("systemctl").args(&full).status() {
+        Ok(st) => Ok(st.success()),
+        Err(e) => Err(format!("systemctl: {e}")),
+    }
+}
+
+fn cmd_update(rest: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    let mut check_only = false;
+    for a in rest {
+        match a.as_str() {
+            "--check" => check_only = true,
+            other => {
+                eprintln!("trace-linux-server update: unknown flag {other:?}");
+                eprintln!("usage: trace-linux-server update [--check]");
+                std::process::exit(2);
+            }
+        }
+    }
+
+    let current = env!("CARGO_PKG_VERSION");
+    let latest = match fetch_latest_tag() {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("trace-linux-server update: check failed: {e}");
+            eprintln!("trace-linux-server update: no changes made");
+            std::process::exit(1);
+        }
+    };
+    let latest_ver = strip_v(&latest);
+
+    if compare_versions(latest_ver, current) != Ordering::Greater {
+        if latest_ver == current {
+            println!("up to date ({current})");
+        } else {
+            println!(
+                "up to date ({current}; latest release {latest} is not newer — \
+                 local build may be ahead)"
+            );
+        }
+        return Ok(());
+    }
+
+    println!("update available: {current} -> {latest_ver}");
+    if check_only {
+        println!("run `trace update` to apply it");
+        return Ok(());
+    }
+
+    // ---- apply ----
+    eprintln!(
+        "trace-linux-server update: warning: release checksums are not verified yet — \
+         the download is fetched over HTTPS from GitHub only."
+    );
+    let asset = format!("trace-linux-server-{latest_ver}-linux-x86_64.tar.gz");
+    let url = format!(
+        "https://github.com/{GITHUB_REPO}/releases/download/v{latest_ver}/{asset}"
+    );
+
+    let tmp = std::path::PathBuf::from(format!(
+        "/tmp/trace-update-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp)?;
+    let tarball = tmp.join(&asset);
+    println!("downloading {url}");
+    if let Err(e) = curl_capture(&["-fL", "-o", tarball.to_str().unwrap_or(""), &url]) {
+        let _ = std::fs::remove_dir_all(&tmp);
+        return Err(format!("download failed: {e} (no changes made)").into());
+    }
+    println!("extracting {asset}");
+    let (ok, _) = run_cmd("tar", &["-xzf", tarball.to_str().unwrap_or(""), "-C", tmp.to_str().unwrap_or("")]);
+    if !ok {
+        let _ = std::fs::remove_dir_all(&tmp);
+        return Err("tar extraction failed (no changes made)".into());
+    }
+    // Release tarballs (see .github/workflows/release.yml) put the
+    // binary at the archive root; also accept a top-level
+    // trace-linux-server-<ver>-linux-x86_64/ directory.
+    let candidates = [
+        tmp.join("trace-linux-server"),
+        tmp.join(format!("trace-linux-server-{latest_ver}-linux-x86_64/trace-linux-server")),
+    ];
+    let new_bin = match candidates.iter().find(|p| p.exists()) {
+        Some(p) => p.clone(),
+        None => {
+            let _ = std::fs::remove_dir_all(&tmp);
+            return Err(
+                format!("downloaded tarball has no trace-linux-server binary (no changes made)")
+                    .into(),
+            );
+        }
+    };
+
+    // current_exe() resolves symlinks on Linux, so this is the real
+    // binary file behind the `trace` launcher — replace that file.
+    let exe = std::env::current_exe()?;
+    let staged = exe.with_extension("update-new");
+    match std::fs::copy(&new_bin, &staged) {
+        Ok(_) => {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755));
+            }
+            // Same-directory rename: atomic swap of the binary file.
+            // (Replacing a running binary is fine on Linux — the old
+            // inode keeps running until the service restarts.)
+            match std::fs::rename(&staged, &exe) {
+                Ok(()) => println!("updated binary: {}", exe.display()),
+                Err(e) => {
+                    let _ = std::fs::remove_file(&staged);
+                    let _ = std::fs::remove_dir_all(&tmp);
+                    return Err(format!(
+                        "could not replace {}: {e} — re-run with sudo, or install the new \
+                         binary manually from {url}",
+                        exe.display()
+                    )
+                    .into());
+                }
+            }
+        }
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&tmp);
+            return Err(format!(
+                "could not write next to {}: {e} — re-run with sudo, or install the new \
+                 binary manually from {url}",
+                exe.display()
+            )
+            .into());
+        }
+    }
+    let _ = std::fs::remove_dir_all(&tmp);
+
+    // Restart the trace service if its unit is active (best-effort:
+    // a missing systemd here is a warning, never fatal). The data dir
+    // (~/.local/share/TraceDesk) is never touched.
+    let scope = service_scope(false);
+    match unit_is_active(scope) {
+        Ok(true) => {
+            println!("restarting trace service ({})", scope.unit_name());
+            systemctl_best_effort(scope, &["restart", scope.unit_name()]);
+        }
+        Ok(false) => println!("trace service is not active — not restarting it"),
+        Err(_) => println!("could not tell whether the trace service is active — not restarting it"),
+    }
+
+    println!("updated: {current} -> {latest_ver}");
+    Ok(())
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::*;
+
+    #[test]
+    fn strip_v_handles_tags() {
+        assert_eq!(strip_v("v1.2.3"), "1.2.3");
+        assert_eq!(strip_v("1.2.3"), "1.2.3");
+        assert_eq!(strip_v("v"), "");
+    }
+
+    #[test]
+    fn compare_versions_numeric() {
+        assert_eq!(compare_versions("1.0.0", "1.0.0"), Ordering::Equal);
+        assert_eq!(compare_versions("v1.2.0", "1.10.0"), Ordering::Less);
+        assert_eq!(compare_versions("1.10.0", "v1.2.9"), Ordering::Greater);
+        assert_eq!(compare_versions("2.0", "1.9.9"), Ordering::Greater);
+        assert_eq!(compare_versions("1.2", "1.2.0"), Ordering::Equal);
+        assert_eq!(compare_versions("1.2", "1.2.1"), Ordering::Less);
+        assert_eq!(compare_versions("1.0.1", "1.0.0"), Ordering::Greater);
+    }
+
+    #[test]
+    fn parse_version_rejects_junk() {
+        assert_eq!(parse_version("1.2.3"), Some(vec![1, 2, 3]));
+        assert_eq!(parse_version("v2.0"), Some(vec![2, 0]));
+        assert_eq!(parse_version("1.x.3"), None);
+        assert_eq!(parse_version(""), None);
+        assert_eq!(parse_version("beta"), None);
+    }
+
+    #[test]
+    fn latest_tag_parsed_from_release_json() {
+        let body = r#"{"tag_name":"v1.4.2","name":"trace-linux-server v1.4.2","draft":false}"#;
+        assert_eq!(latest_tag_from_release_json(body).unwrap(), "v1.4.2");
+        assert!(latest_tag_from_release_json(r#"{"name":"no tag"}"#).is_err());
+        assert!(latest_tag_from_release_json("not json").is_err());
+        assert!(latest_tag_from_release_json(r#"{"tag_name":""}"#).is_err());
+    }
+}
+
 /// Parse a subcommand before flags. Returns Some(exit_code) when the
 /// first argument was a subcommand (or an unknown subcommand-looking
 /// word — error + help hint, exit 2); None means "run the monitor"
@@ -406,6 +702,13 @@ fn run_subcommand_if_any() -> Option<i32> {
             let _ = cmd_service(rest);
             Some(0)
         }
+        "update" => match cmd_update(rest) {
+            Ok(()) => Some(0),
+            Err(e) => {
+                eprintln!("trace-linux-server update: {e}");
+                Some(1)
+            }
+        },
         other => {
             eprintln!("trace-linux-server: unknown subcommand {other:?}");
             eprintln!("Run `trace-linux-server --help` for usage, or just `trace` to start.");
@@ -420,7 +723,7 @@ fn ctrlc_handler() {
     // Minimal SIGINT handling without a signal crate: flag + the
     // poll loops observe it within a tick.
     extern "C" fn handler(_sig: i32) {
-        RUNNING.store(false, Ordering::Relaxed);
+        RUNNING.store(false, AtomicOrdering::Relaxed);
         // Re-raise default behavior is left to process exit paths;
         // loops check the flag every 250 ms.
     }
@@ -470,7 +773,7 @@ fn load_into_state(shared: &trace_linux_server::state::SharedState, args: &Args)
                     Ok(_) => {}
                     Err(e) => eprintln!("trace-linux-server: --feed poll error: {e}"),
                 }
-                if !RUNNING.load(Ordering::Relaxed) {
+                if !RUNNING.load(AtomicOrdering::Relaxed) {
                     break;
                 }
                 std::thread::sleep(Duration::from_millis(500));
@@ -526,7 +829,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::thread::spawn(move || {
             if let Err(e) = trace_linux_server::web::serve(&addr, shared_web) {
                 eprintln!("web server error: {e}");
-                RUNNING.store(false, Ordering::Relaxed);
+                RUNNING.store(false, AtomicOrdering::Relaxed);
             }
         });
     }
@@ -536,7 +839,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _ = trace_linux_server::tui::run(shared);
     } else {
         eprintln!("trace-linux-server: web-only mode — Ctrl-C to stop");
-        while RUNNING.load(Ordering::Relaxed) {
+        while RUNNING.load(AtomicOrdering::Relaxed) {
             std::thread::sleep(Duration::from_millis(250));
         }
     }
