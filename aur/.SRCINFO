@@ -1,0 +1,15 @@
+pkgbase = trace-linux-server
+	pkgdesc = Headless Linux activity monitor: web dashboard + TUI, no GUI (server edition of trace-linux)
+	pkgver = 1.0.0
+	pkgrel = 1
+	url = https://github.com/4rsh14/trace-linux-server
+	arch = x86_64
+	license = MIT
+	makedepends = cargo
+	depends = nftables
+	depends = iproute2
+	optdepends = nvidia-utils: GPU monitoring via nvidia-smi
+	source = trace-linux-server-1.0.0.tar.gz::https://github.com/4rsh14/trace-linux-server/archive/refs/tags/1.0.0.tar.gz
+	sha256sums = SKIP
+
+pkgname = trace-linux-server
