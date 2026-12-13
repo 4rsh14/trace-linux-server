@@ -22,6 +22,8 @@ builds — logs captured here replay there and vice versa.
 - **GPU** — NVIDIA (`nvidia-smi`), AMD/Intel (sysfs), ROCm
 - **HTTP requests** — HAR files and JSONL feeds, secrets masked
 
+Docs: [4rsh14.github.io/trace-linux-server](https://4rsh14.github.io/trace-linux-server/)
+
 ## Quick start
 
 ```sh
@@ -74,8 +76,10 @@ No TLS or auth — bind to localhost or a trusted interface only
 --feed <FILE>      tail a JSONL requests feed
 --tui-only         terminal UI only (no web server)
 --web-only         web server only (no TUI)
+--tui              force TUI even without a TTY (default: auto on a TTY)
 --snapshot         collect ~2.5s, print JSON state, exit
 --export           collect ~2.5s, write JSONL log, exit
+-h, --help         this help
 ```
 
 ## Privileges
@@ -104,6 +108,23 @@ Restart=on-failure
 [Install]
 WantedBy=multi-user.target
 ```
+
+## Packaging (AUR)
+
+An Arch package recipe lives in [`aur/PKGBUILD`](aur/PKGBUILD)
+(pkgver 1.0.0, matching the `v1.0.0` tag). AUR submission is pending
+the Arch incident — build from source meanwhile (see Quick start).
+
+## Related projects & sites
+
+- **This project's site:** [4rsh14.github.io/trace-linux-server](https://4rsh14.github.io/trace-linux-server/)
+- **Linux GUI sibling** — the desktop build this headless edition shares collectors and JSONL format with:
+  [repo](https://github.com/4rsh14/trace-linux) ·
+  [site](https://4rsh14.github.io/trace-linux/)
+- **macOS sibling** — same UI and JSONL format on macOS:
+  [repo](https://github.com/4rsh14/trace-mac) ·
+  [site](https://4rsh14.github.io/trace-mac/)
+- **Main page:** [4rsh14.github.io](https://4rsh14.github.io/)
 
 ## Credits
 
