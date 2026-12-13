@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google-site-verification" content="X2FVbDhzrzBcgBtq_Lzo5MQYQcBmM1u5a9_6EHPx3Fo" />
+<title>Trace for Linux — Server Edition: headless web + TUI monitor</title>
+<meta name="description" content="Headless edition of Trace for Linux: no GUI. Web dashboard + terminal UI for servers over SSH/systemd. Same collectors, byte-compatible JSONL with the GUI and Windows builds.">
+<meta property="og:title" content="Trace for Linux — Server Edition">
+<meta property="og:description" content="Headless web + TUI activity monitor for servers. No GUI, no desktop session needed.">
+<meta property="og:image" content="assets/server-dashboard.png">
+<link rel="icon" href="https://avatars.githubusercontent.com/u/166708340?v=4">
+<style>
+  :root{
+    --bg:#0e1217; --panel:#151a21; --panel2:#0f141a; --border:#303947;
+    --text:#ecf1f7; --dim:#a0b0c0; --cyan:#42ddf4; --green:#5be59b;
+    --red:#ff8768; --amber:#ffc353; --purple:#d795ff; --blue:#203951;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--text);font:16px/1.65 "DejaVu Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+  a{color:var(--cyan);text-decoration:none}
+  a:hover{text-decoration:underline}
+  code,pre{font-family:ui-monospace,"Cascadia Code",Menlo,Consolas,monospace}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+  header.top{position:sticky;top:0;z-index:10;background:rgba(14,18,23,.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--border)}
+  header.top .wrap{display:flex;align-items:center;gap:14px;padding-top:10px;padding-bottom:10px}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:22px;color:var(--text)}
+  .logo img{width:30px;height:30px;border-radius:50%}
+  nav{margin-left:auto;display:flex;gap:18px;font-size:15px}
+  nav a{color:var(--dim)}
+  nav a:hover{color:var(--text);text-decoration:none}
+  .hero{padding:56px 0 28px;text-align:center}
+  .hero h1{font-size:clamp(34px,6vw,58px);margin:0 0 10px;letter-spacing:-.02em}
+  .hero h1 .accent{color:var(--cyan)}
+  .hero p.lede{color:var(--dim);font-size:19px;max-width:760px;margin:0 auto 22px}
+  .badges{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:22px}
+  .badge{border:1px solid var(--border);background:var(--panel);color:var(--dim);border-radius:999px;padding:3px 12px;font-size:13px}
+  .badge b{color:var(--text)}
+  .cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-bottom:34px}
+  .btn{display:inline-block;border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:8px;padding:10px 20px;font-weight:600}
+  .btn:hover{text-decoration:none;border-color:var(--cyan)}
+  .btn.primary{background:var(--blue);border-color:var(--cyan);color:var(--cyan)}
+  figure.shot{margin:0 auto 8px;max-width:980px;border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--panel2)}
+  figure.shot img{display:block;width:100%}
+  figcaption{color:var(--dim);font-size:14px;padding:10px 16px;text-align:center}
+  section{padding:44px 0 8px}
+  h2{font-size:30px;margin:0 0 6px;letter-spacing:-.01em}
+  h2 .accent{color:var(--cyan)}
+  .sub{color:var(--dim);margin:0 0 22px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px 20px}
+  .card h3{margin:0 0 8px;font-size:18px}
+  .card p{margin:0;color:var(--dim);font-size:15px}
+  .card .tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--cyan);margin-bottom:8px}
+  .card .tag.red{color:var(--red)} .card .tag.green{color:var(--green)} .card .tag.amber{color:var(--amber)} .card .tag.purple{color:var(--purple)}
+  pre{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:16px 18px;overflow-x:auto;font-size:14px;line-height:1.5}
+  pre .c{color:#6b7d90}
+  table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--border);border-radius:10px;overflow:hidden;font-size:15px}
+  th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--border);vertical-align:top}
+  th{background:var(--panel2);color:var(--dim);font-size:13px;text-transform:uppercase;letter-spacing:.05em}
+  tr:last-child td{border-bottom:none}
+  td code{color:var(--cyan);font-size:13.5px}
+  .note{border-left:3px solid var(--cyan);background:var(--panel);padding:14px 18px;border-radius:0 10px 10px 0;color:var(--dim)}
+  .note b{color:var(--text)}
+  ul.clean{color:var(--dim);padding-left:20px}
+  ul.clean li{margin:6px 0}
+  ul.clean b{color:var(--text)}
+  footer{margin-top:60px;border-top:1px solid var(--border);padding:26px 0 40px;color:var(--dim);font-size:14px}
+  footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
+  @media(max-width:640px){nav{display:none}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="./"><img src="https://avatars.githubusercontent.com/u/166708340?v=4" alt="">Trace <span style="color:var(--dim);font-weight:400">Server</span></a>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#run">Run it</a>
+      <a href="#api">Web API</a>
+      <a href="https://4rsh14.github.io/trace-linux/">GUI version</a>
+      <a href="https://4rsh14.github.io/">Main page</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="hero">
+    <h1>The monitor, <span class="accent">without the window</span></h1>
+    <p class="lede">Trace for Linux — Server Edition is the headless twin of the
+      <a href="https://4rsh14.github.io/trace-linux/">GUI build</a>: the same collectors
+      (processes, nftables firewall, DNS sniffing, inotify files, <code>ss</code> transfers,
+      CPU/RAM/disk/GPU), with the desktop window replaced by a web dashboard and a terminal UI.
+      Built for servers over SSH, under systemd, or in containers — no desktop session needed.</p>
+    <div class="badges">
+      <span class="badge"><b>Rust</b></span>
+      <span class="badge"><b>Web</b> dashboard · std-only HTTP</span>
+      <span class="badge"><b>TUI</b> ratatui</span>
+      <span class="badge">JSONL <b>byte-compatible</b> with GUI + Windows</span>
+      <span class="badge">no GUI · no service · no kernel modules</span>
+    </div>
+    <div class="cta">
+      <a class="btn primary" href="#run">Build &amp; run</a>
+      <a class="btn" href="https://github.com/4rsh14/trace-linux-server">GitHub repo ↗</a>
+      <a class="btn" href="https://4rsh14.github.io/trace-linux/">Prefer a GUI? →</a>
+    </div>
+    <figure class="shot">
+      <img src="assets/server-dashboard.png" alt="Trace Linux Server web dashboard showing CPU, memory, load, GPU and disk cards with a live process table">
+      <figcaption>Web dashboard (live capture, unprivileged): CPU + per-core, memory, load/uptime, NVIDIA GPU (GTX 1050 Ti), disk I/O — and the process table, click a row to follow that pid. The same data is in the TUI. The firewall feed shows “offline” because nftables needs root.</figcaption>
+    </figure>
+  </div>
+
+  <section id="features">
+    <h2>Same eyes, <span class="accent">two screens</span></h2>
+    <p class="sub">Everything the GUI sees, the server sees — streamed to a browser or a terminal instead of a window.</p>
+    <div class="cards">
+      <div class="card">
+        <span class="tag">Web</span>
+        <h3>Dashboard in the browser</h3>
+        <p>Dependency-free HTTP server (std only, no CDN assets — works offline-resolved on a bare findings box).
+           CPU/per-core, RAM/swap, loadavg, uptime, disk rates + filesystems, GPU with history sparkline,
+           process table sorted by CPU, event &amp; firewall streams, and the HAR/JSONL Requests view.</p>
+      </div>
+      <div class="card">
+        <span class="tag green">TUI</span>
+        <h3>Terminal UI (ratatui)</h3>
+        <p>Processes / Events / System tabs in your terminal: <code>j</code>/<code>k</code> move,
+           <code>Enter</code> follows a pid (transfer + file tracing), <code>f</code> filters to the followed pid,
+           <code>q</code> quits — and always restores your terminal. Attaches automatically on a TTY.</p>
+      </div>
+      <div class="card">
+        <span class="tag amber">API</span>
+        <h3>JSON in, JSONL out</h3>
+        <p><code>GET /api/state</code> is a full serializable snapshot (same shape as <code>--snapshot</code>),
+           <code>POST /api/select</code> follows a pid, <code>GET /api/requests</code> serves parsed HAR/JSONL exchanges,
+           and <code>GET /api/export</code> downloads the event log in the exact GUI/Windows JSONL format.</p>
+      </div>
+      <div class="card">
+        <span class="tag purple">Modes</span>
+        <h3>One-shot &amp; daemon</h3>
+        <p><code>--web-only</code> for systemd/nohup/SSH, <code>--tui-only</code> for a bare terminal,
+           <code>--snapshot</code> prints one JSON state after ~2.5&nbsp;s, <code>--export</code> writes a JSONL log and exits.
+           <code>--har</code>/<code>--feed</code> preload or tail HTTP requests.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="run">
+    <h2>Run it</h2>
+    <p class="sub">Unprivileged “basic mode” works anywhere (own processes/sockets/files). For DNS sniffing,
+       nftables diffing and other users’ sockets/files, run as root — headless has no display-env problem.</p>
+<pre><span class="c"># build once</span>
+cargo build --release
+
+<span class="c"># web + TUI (TUI only on a TTY), or web-only for a server</span>
+./scripts/run.sh
+./scripts/run.sh --web-only --addr 127.0.0.1:8787
+
+<span class="c"># full mode (DNS sniff, nft diff, all sockets)</span>
+./scripts/run.sh --root
+
+<span class="c"># one-shot</span>
+trace-linux-server --snapshot    <span class="c"># JSON state → stdout</span>
+trace-linux-server --export      <span class="c"># JSONL log → ~/.local/share/TraceDesk/</span></pre>
+    <p class="note" style="margin-top:16px"><b>Bind warning:</b> there is no TLS or auth — the default
+       <code>127.0.0.1:8787</code> is for localhost / SSH tunnels / trusted interfaces only.
+       Optional tools (degrades gracefully without): <code>nft</code> (firewall diffing), <code>ss</code> (per-pid transfers).</p>
+  </section>
+
+  <section id="api">
+    <h2>Web API</h2>
+    <table>
+      <tr><th>Endpoint</th><th>What it returns</th></tr>
+      <tr><td><code>GET /</code></td><td>Dashboard page (inline CSS/JS, no CDN)</td></tr>
+      <tr><td><code>GET /api/state</code></td><td>Full monitor snapshot JSON (poll ~1 s)</td></tr>
+      <tr><td><code>GET /api/export</code></td><td>JSONL of retained events — GUI-compatible</td></tr>
+      <tr><td><code>POST /api/select</code></td><td><code>{"pid": 1234}</code> follows a process; <code>0</code> clears</td></tr>
+      <tr><td><code>GET /api/requests</code></td><td>Parsed HAR/JSONL exchanges with rendered bodies (secrets masked)</td></tr>
+      <tr><td><code>GET /healthz</code></td><td><code>ok</code></td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Which Trace do I want?</h2>
+    <table>
+      <tr><th></th><th>GUI (trace-linux)</th><th>Server (this)</th></tr>
+      <tr><td><b>Interface</b></td><td>Desktop window (egui, Wayland/Xorg)</td><td>Web dashboard + TUI, no GUI</td></tr>
+      <tr><td><b>Best for</b></td><td>Your own desktop/workstation</td><td>Servers, SSH, systemd, containers</td></tr>
+      <tr><td><b>Collectors</b></td><td colspan="2">Identical — same processes, firewall, DNS, files, transfers, system &amp; GPU sensors</td></tr>
+      <tr><td><b>Log format</b></td><td colspan="2">Byte-compatible JSONL — capture on one, replay on the other (and on Windows)</td></tr>
+      <tr><td><b>Site</b></td><td><a href="https://4rsh14.github.io/trace-linux/">4rsh14.github.io/trace-linux</a></td><td><a href="https://4rsh14.github.io/trace-linux-server/">4rsh14.github.io/trace-linux-server</a></td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Upstream &amp; credits</h2>
+    <p class="sub">This is a port of the Windows project
+      <a href="https://github.com/sajjadmrx/Trace">sajjadmrx/Trace</a> (Rust + egui/ETW).
+      The Server Edition keeps its collectors and event model, replacing ETW with Linux equivalents —
+      <code>/proc</code> sampling, <code>nft -j</code> diffing, AF_PACKET DNS sniffing, inotify, and <code>ss</code> counters.
+      GUI sibling: <a href="https://github.com/4rsh14/trace-linux">trace-linux</a> ·
+      macOS: <a href="https://github.com/4rsh14/trace-mac">trace-mac</a> ·
+      all projects: <a href="https://4rsh14.github.io/">4rsh14.github.io</a>.</p>
+  </section>
+
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>Trace for Linux — Server Edition · headless twin of <a href="https://4rsh14.github.io/trace-linux/">trace-linux</a></span>
+    <span><a href="https://4rsh14.github.io/">← 4rsh14.github.io</a> · <a href="https://github.com/4rsh14/trace-linux-server">GitHub ↗</a></span>
+  </div>
+</footer>
+</body>
+</html>
