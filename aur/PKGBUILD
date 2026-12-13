@@ -9,7 +9,7 @@ license=('MIT')
 makedepends=('cargo')
 depends=('nftables' 'iproute2')
 optdepends=('nvidia-utils: GPU monitoring via nvidia-smi')
-source=("$pkgname-$pkgver.tar.gz::https://github.com/4rsh14/$pkgname/archive/refs/tags/$pkgver.tar.gz")
+source=("$pkgname-$pkgver.tar.gz::https://github.com/4rsh14/$pkgname/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('SKIP')
 
 prepare() {
