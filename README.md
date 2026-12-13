@@ -1,0 +1,112 @@
+# Trace for Linux — server edition
+
+Headless edition of [trace-linux](../trace-linux): the same Linux
+activity collectors, with **no GUI**. Built for servers: run it over
+SSH, under systemd, or in a container, and watch via a web dashboard
+or a terminal UI.
+
+Ported from Windows [sajjadmrx/Trace](https://github.com/sajjadmrx/Trace).
+The JSONL event format is byte-compatible with the Windows and GUI
+builds — logs captured here replay there and vice versa.
+
+## What it monitors
+
+- **Processes** — start/exit/child-started, from `/proc` diffing (750 ms)
+- **Network** — established TCP connections (`/proc/net/tcp{,6}` + fd-owner scan)
+- **DNS** — AF_PACKET sniff of UDP/53 with query↔response correlation
+- **Files** — inotify watches on the followed process's open files
+- **Transfers** — per-pid byte counters from `ss -tinp`
+- **Firewall** — `nft` ruleset diffing (`nft -j list ruleset`)
+- **System** — CPU (aggregate + per-core), RAM/swap, loadavg, uptime,
+  disk I/O rate, per-filesystem usage
+- **GPU** — NVIDIA (`nvidia-smi`), AMD/Intel (sysfs), ROCm
+- **HTTP requests** — HAR files and JSONL feeds, secrets masked
+
+## Quick start
+
+```sh
+cargo build --release
+./scripts/run.sh                    # web + TUI (TUI only on a TTY)
+./scripts/run.sh --web-only         # headless: web dashboard only
+./scripts/run.sh --root             # sudo: DNS sniff, nft diff, all sockets
+```
+
+Open <http://127.0.0.1:8787/> for the web dashboard. The TUI attaches
+automatically when run in a terminal (`q` quits); with `--tui-only` it
+runs without the web server.
+
+One-shot modes (no server left running):
+
+```sh
+trace-linux-server --snapshot       # JSON state after ~2.5 s → stdout
+trace-linux-server --export         # JSONL log → ~/.local/share/TraceDesk/
+```
+
+## Web API
+
+| Endpoint | Description |
+|---|---|
+| `GET /` | Dashboard page (inline CSS/JS, no CDN assets) |
+| `GET /api/state` | Full monitor snapshot JSON (poll ~1 s) |
+| `GET /api/export` | JSONL of retained events (GUI-compatible) |
+| `POST /api/select` | `{"pid": 1234}` follow a process; `0` clears |
+| `GET /api/requests` | Parsed HAR/JSONL exchanges with rendered bodies |
+| `GET /healthz` | `ok` |
+
+No TLS or auth — bind to localhost or a trusted interface only
+(`--addr 127.0.0.1:8787` is the default).
+
+## TUI keys
+
+| Key | Action |
+|---|---|
+| `1` / `2` / `3` | Processes / Events / System tabs |
+| `j` `k` / arrows | Move selection |
+| `Enter` | Follow highlighted pid (transfer + file tracing) |
+| `f` | Filter to followed pid only |
+| `q` / `Esc` | Quit |
+
+## Flags
+
+```
+--addr <IP:PORT>   web bind address (default 127.0.0.1:8787)
+--har <FILE>       preload a HAR file into /api/requests
+--feed <FILE>      tail a JSONL requests feed
+--tui-only         terminal UI only (no web server)
+--web-only         web server only (no TUI)
+--snapshot         collect ~2.5s, print JSON state, exit
+--export           collect ~2.5s, write JSONL log, exit
+```
+
+## Privileges
+
+Unprivileged "basic mode" works anywhere (own processes/sockets/files).
+Run as root — `./scripts/run.sh --root` — for DNS sniffing, nftables
+diffing, and other users' sockets and files. On containers, grant
+`CAP_NET_RAW` + `CAP_NET_ADMIN` instead.
+
+Optional runtime tools (degrades gracefully without): `nft` (firewall
+diffing), `ss` (per-pid transfer counters).
+
+## systemd example
+
+```ini
+[Unit]
+Description=Trace Linux server monitor
+After=network.target
+
+[Service]
+ExecStart=/opt/trace-linux-server/target/release/trace-linux-server --web-only --addr 127.0.0.1:8787
+Restart=on-failure
+# Add AmbientCapabilities=CAP_NET_RAW CAP_NET_ADMIN for full tracing
+# without running as root.
+
+[Install]
+WantedBy=multi-user.target
+```
+
+## Credits
+
+Upstream: [sajjadmrx/Trace](https://github.com/sajjadmrx/Trace) (Windows, ETW).
+Linux GUI: [trace-linux](https://github.com/4rsh14/trace-linux).
+This server edition shares its collectors and JSONL format with both.

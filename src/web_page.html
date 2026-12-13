@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trace • Linux server monitor</title>
+<style>
+  :root{
+    --bg:#0e1217; --panel:#151a21; --panel2:#0f141a; --border:#303947;
+    --text:#ecf1f7; --dim:#a0b0c0; --cyan:#42ddf4; --green:#5be59b;
+    --red:#ff8768; --amber:#ffc353; --purple:#d795ff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 "DejaVu Sans",system-ui,sans-serif}
+  header{display:flex;align-items:center;gap:16px;padding:10px 18px;background:rgba(14,18,23,.95);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:5}
+  header .title{font-size:18px;font-weight:700}
+  header .title .accent{color:var(--cyan)}
+  .badge{border:1px solid var(--border);background:var(--panel);border-radius:999px;padding:2px 10px;font-size:12px;color:var(--dim)}
+  .badge b{color:var(--text)}
+  .badge.ok b{color:var(--green)}
+  .badge.warn b{color:var(--amber)}
+  .wrap{max-width:1440px;margin:0 auto;padding:16px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:12px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:12px 14px}
+  .card h3{margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+  .big{font-size:28px;font-weight:700}
+  .bar{height:8px;background:var(--panel2);border:1px solid var(--border);border-radius:99px;overflow:hidden;margin:8px 0 4px}
+  .bar>i{display:block;height:100%;background:var(--cyan);width:0%}
+  .bar.hot>i{background:var(--amber)}
+  .bar.crit>i{background:var(--red)}
+  .dim{color:var(--dim);font-size:12px}
+  .cores{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+  .core{font:11px ui-monospace,monospace;background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:2px 6px;color:var(--dim)}
+  .core b{color:var(--text)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+  th{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+  td.num,th.num{text-align:right;font-family:ui-monospace,monospace}
+  tr.clickable{cursor:pointer}
+  tr.clickable:hover{background:var(--panel2)}
+  tr.selected{background:#203951}
+  .scroll{max-height:420px;overflow:auto}
+  .kind{font-size:11px;border-radius:6px;padding:1px 7px;border:1px solid var(--border)}
+  .k-Firewall{color:var(--red)} .k-Network{color:var(--cyan)} .k-DNS{color:var(--purple)}
+  .k-Files{color:var(--green)} .k-Process{color:var(--amber)} .k-Registry{color:var(--dim)}
+  .tabs{display:flex;gap:8px;margin:14px 0 8px}
+  .tab{background:var(--panel);color:var(--dim);border:1px solid var(--border);border-radius:8px;padding:6px 14px;cursor:pointer;font-size:13px}
+  .tab.active{color:var(--text);border-color:var(--cyan)}
+  .event-detail{white-space:pre-wrap;word-break:break-word;color:var(--dim);font-size:12px;padding:6px 8px 10px 26px}
+  .err{color:var(--red)}
+  button.act{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:5px 12px;cursor:pointer}
+  button.act:hover{border-color:var(--cyan)}
+  a{color:var(--cyan);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .mono{font-family:ui-monospace,monospace}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">Trace <span class="accent">•</span> Linux server</div>
+  <span class="badge" id="elevated">—</span>
+  <span class="badge" id="selected">following: —</span>
+  <span class="badge" id="counts">events: —</span>
+  <span class="badge ok" id="conn">connected</span>
+  <span style="margin-left:auto" class="dim" id="clock">—</span>
+</header>
+<div class="wrap">
+  <div class="grid">
+    <div class="card">
+      <h3>CPU</h3>
+      <div class="big" id="cpu-big">—</div>
+      <div class="bar" id="cpu-bar"><i></i></div>
+      <div class="dim" id="cpu-sub">collecting…</div>
+      <div class="cores" id="cores"></div>
+    </div>
+    <div class="card">
+      <h3>Memory</h3>
+      <div class="big" id="mem-big">—</div>
+      <div class="bar" id="mem-bar"><i></i></div>
+      <div class="dim" id="mem-sub">—</div>
+    </div>
+    <div class="card">
+      <h3>Load / uptime</h3>
+      <div class="big" id="load-big">—</div>
+      <div class="dim" id="load-sub">load avg 1/5/15 min</div>
+      <div class="dim" id="uptime">uptime —</div>
+    </div>
+    <div class="card" id="gpu-card" style="display:none">
+      <h3>GPU</h3>
+      <div class="big" id="gpu-big">—</div>
+      <div class="dim" id="gpu-sub">—</div>
+      <div class="bar" id="gpu-bar"><i></i></div>
+    </div>
+    <div class="card">
+      <h3>Disk I/O</h3>
+      <div class="big" id="dio-big">—</div>
+      <div class="dim" id="dio-sub">read — • write —</div>
+      <div id="disks"></div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="processes" onclick="showTab('processes')">Processes</button>
+    <button class="tab" data-tab="events" onclick="showTab('events')">Events</button>
+    <button class="tab" data-tab="firewall" onclick="showTab('firewall')">Firewall</button>
+    <button class="tab" data-tab="requests" onclick="showTab('requests')">HTTP requests</button>
+    <span style="margin-left:auto;display:flex;gap:8px;align-items:center">
+      <input id="filter" type="search" placeholder="filter text…" style="background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:5px 10px">
+      <button class="act" onclick="exportLog()">Export JSONL</button>
+    </span>
+  </div>
+
+  <div class="card" id="tab-processes">
+    <div class="scroll">
+      <table>
+        <thead><tr><th>PID</th><th>Process</th><th>Scope</th><th class="num">%CPU</th><th class="num">RSS</th><th class="num">Nice</th><th>State</th><th>PPID</th><th>UID</th></tr></thead>
+        <tbody id="proc-body"><tr><td colspan="9" class="dim">collecting…</td></tr></tbody>
+      </table>
+    </div>
+    <div class="dim" style="margin-top:6px">Click a row to follow that pid (transfer + file tracing). Click again to clear.</div>
+  </div>
+
+  <div class="card" id="tab-events" style="display:none">
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Time</th><th>Kind</th><th>Process</th><th class="num">PID</th><th>Operation</th><th>Target</th><th>Result</th></tr></thead>
+        <tbody id="event-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card" id="tab-firewall" style="display:none">
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Time</th><th>Kind</th><th>Process</th><th class="num">PID</th><th>Operation</th><th>Target</th><th>Result</th></tr></thead>
+        <tbody id="fire-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card" id="tab-requests" style="display:none">
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Method</th><th>URL</th><th>Status</th><th>Time</th><th>Duration</th></tr></thead>
+        <tbody id="req-body"><tr><td colspan="5" class="dim">No HAR/JSONL loaded. Start with --har file.har or --feed requests.jsonl.</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="dim" style="margin-top:10px" id="status-line">—</div>
+  <div class="dim" id="warn-line"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let lastState = null;
+let expanded = -1;
+
+function fmtBytes(n){
+  if(n == null) return "—";
+  const u = ["B","KiB","MiB","GiB","TiB","PiB"];
+  let v = n, i = 0;
+  while(v >= 1024 && i < u.length-1){ v /= 1024; i++; }
+  return (i===0 ? String(Math.round(v)) : v.toFixed(1)) + " " + u[i];
+}
+function fmtRate(bps){ return fmtBytes(bps) + "/s"; }
+function fmtUptime(s){
+  s = Math.floor(s);
+  const d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60);
+  return (d>0 ? d+"d " : "") + h+"h "+m+"m";
+}
+function esc(s){
+  return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function barClass(pct){
+  const b = document.querySelector(arguments[2] || "#cpu-bar");
+  return "";
+}
+function setBar(el, pct){
+  pct = Math.max(0, Math.min(100, pct || 0));
+  const i = el.querySelector("i");
+  i.style.width = pct.toFixed(1) + "%";
+  el.classList.toggle("hot", pct > 70 && pct <= 90);
+  el.classList.toggle("crit", pct > 90);
+}
+
+function showTab(name){
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === name));
+  ["processes","events","firewall","requests"].forEach(t => {
+    $("tab-"+t).style.display = (t === name) ? "" : "none";
+  });
+}
+
+async function selectPid(pid){
+  try{
+    await fetch("/api/select", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({pid})});
+  }catch(e){ /* refreshed on next poll */ }
+  poll();
+}
+
+function exportLog(){
+  const a = document.createElement("a");
+  a.href = "/api/export";
+  a.download = "trace-export.jsonl";
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+function renderEvents(list, tbodyId, key){
+  const q = $("filter").value.toLowerCase();
+  const body = $(tbodyId);
+  let html = "";
+  let shown = 0;
+  (list || []).forEach((e, idx) => {
+    const hay = (e.kind+" "+e.app+" "+e.op+" "+e.target+" "+e.detail).toLowerCase();
+    if(q && !hay.includes(q)) return;
+    shown++;
+    const isOpen = (key === "events" && expanded === idx);
+    html += "<tr class='clickable' onclick='toggleEvent("+idx+")'>"
+      + "<td class='mono'>"+esc(e.stamp)+"</td>"
+      + "<td><span class='kind k-"+esc(e.kind)+"'>"+esc(e.kind)+"</span></td>"
+      + "<td>"+esc(e.app)+"</td>"
+      + "<td class='num'>"+esc(e.pid)+"</td>"
+      + "<td>"+esc(e.op)+"</td>"
+      + "<td style='max-width:420px;overflow:hidden;text-overflow:ellipsis'>"+esc(e.target)+"</td>"
+      + "<td>"+esc(e.result)+"</td></tr>";
+    if(isOpen && e.detail){
+      html += "<tr><td colspan='7' class='event-detail'>"+esc(e.detail)+"</td></tr>";
+    }
+  });
+  body.innerHTML = html || "<tr><td colspan='7' class='dim'>nothing yet</td></tr>";
+}
+function toggleEvent(idx){ expanded = (expanded === idx) ? -1 : idx; if(lastState) render(lastState); }
+
+function render(s){
+  lastState = s;
+  $("elevated").innerHTML = s.elevated ? "<b>root</b>" : "unprivileged";
+  $("elevated").className = "badge " + (s.elevated ? "ok" : "warn");
+  $("selected").innerHTML = "following: <b>" + (s.selected_pid ? esc(s.selected_pid)+" ("+esc((s.processes.find(p=>p.pid===s.selected_pid)||{}).comm || "?")+")" : "—") + "</b>";
+  $("counts").innerHTML = "events: <b>"+s.total_events+"</b> retained "+s.rows_retained+" · fw "+s.fire_retained+(s.dropped ? " · dropped "+s.dropped : "");
+  $("clock").textContent = new Date(s.generated_at_ms).toLocaleTimeString();
+
+  if(s.cpu_percent == null){
+    $("cpu-big").textContent = "—";
+    $("cpu-sub").textContent = "collecting…";
+    setBar($("cpu-bar"), 0);
+  } else {
+    $("cpu-big").textContent = s.cpu_percent.toFixed(1) + "%";
+    $("cpu-sub").textContent = s.core_count + " cores";
+    setBar($("cpu-bar"), s.cpu_percent);
+  }
+  $("cores").innerHTML = (s.per_core_percent||[]).map((v,i)=>
+    "<span class='core'>c"+i+" <b>"+(v==null?"—":v.toFixed(0)+"%")+"</b></span>").join("");
+
+  $("mem-big").textContent = s.mem_used_frac ? s.mem_used_frac.toFixed(1)+"%" : "—";
+  $("mem-sub").textContent = fmtBytes(s.mem_used_bytes)+" / "+fmtBytes(s.mem_total_bytes)
+    + (s.swap_total_bytes ? " · swap "+fmtBytes(s.swap_used_bytes)+" / "+fmtBytes(s.swap_total_bytes) : "");
+  setBar($("mem-bar"), s.mem_used_frac);
+
+  $("load-big").textContent = s.loadavg_1m.toFixed(2);
+  $("load-sub").textContent = "load avg "+s.loadavg_1m.toFixed(2)+" / "+s.loadavg_5m.toFixed(2)+" / "+s.loadavg_15m.toFixed(2);
+  $("uptime").textContent = "uptime " + fmtUptime(s.uptime_secs);
+
+  if(s.gpu){
+    $("gpu-card").style.display = "";
+    $("gpu-big").textContent = s.gpu.util_gpu.toFixed(0)+"% GPU";
+    $("gpu-sub").textContent = esc(s.gpu.name)+" · mem "+s.gpu.util_mem.toFixed(0)+"% · VRAM "
+      + s.gpu.vram_used_mib.toFixed(0)+"/"+s.gpu.vram_total_mib.toFixed(0)+" MiB"
+      + (s.gpu.temp_c ? " · "+s.gpu.temp_c.toFixed(0)+"°C" : "")
+      + (s.gpu.power_w ? " · "+s.gpu.power_w.toFixed(0)+"W" : "");
+    setBar($("gpu-bar"), s.gpu.util_gpu);
+  } else {
+    $("gpu-card").style.display = "none";
+  }
+
+  $("dio-big").textContent = s.disk_read_bps || s.disk_write_bps ? fmtRate(Math.max(s.disk_read_bps||0, s.disk_write_bps||0)) : "—";
+  $("dio-sub").textContent = "read "+fmtRate(s.disk_read_bps||0)+" • write "+fmtRate(s.disk_write_bps||0);
+  $("disks").innerHTML = (s.disks||[]).map(d =>
+    "<div class='dim'>"+esc(d.path)+": "+fmtBytes(d.used_bytes)+" / "+fmtBytes(d.total_bytes)+" ("+(d.used_frac*100).toFixed(0)+"%)</div><div class='bar' style='margin:2px 0 8px'><i style='width:"+Math.min(100,d.used_frac*100).toFixed(1)+"%'></i></div>"
+  ).join("");
+
+  const q = $("filter").value.toLowerCase();
+  const procs = (s.processes||[]).filter(p => !q || (p.comm+" "+p.pid+" "+p.scope).toLowerCase().includes(q));
+  $("proc-body").innerHTML = procs.slice(0,500).map(p =>
+    "<tr class='clickable"+(p.pid===s.selected_pid?" selected":"")+"' onclick='selectPid("+(p.pid===s.selected_pid?0:p.pid)+")'>"
+    + "<td class='num'>"+p.pid+"</td><td>"+esc(p.comm)+"</td><td>"+esc(p.scope)+"</td>"
+    + "<td class='num'>"+p.cpu_percent.toFixed(1)+"</td><td class='num'>"+fmtBytes(p.rss_bytes)+"</td>"
+    + "<td class='num'>"+p.nice+"</td><td>"+esc(p.state)+"</td><td class='num'>"+p.ppid+"</td><td class='num'>"+(p.uid==null?"—":p.uid)+"</td></tr>"
+  ).join("") || "<tr><td colspan='9' class='dim'>no processes match</td></tr>";
+
+  renderEvents(s.events, "event-body", "events");
+  renderEvents(s.firewall, "fire-body", "fire");
+
+  $("status-line").textContent = (s.status||[]).join("  ·  ");
+  $("warn-line").innerHTML = (s.warnings||[]).slice(-3).map(w => "<div class='err'>"+esc(w)+"</div>").join("");
+}
+
+async function loadRequests(){
+  try{
+    const r = await fetch("/api/requests");
+    const items = await r.json();
+    if(!items.length) return;
+    $("req-body").innerHTML = items.map(x =>
+      "<tr><td>"+esc(x.method)+"</td><td style='max-width:520px;overflow:hidden;text-overflow:ellipsis'>"+esc(x.url)+"</td><td>"+esc(x.status)+"</td><td>"+esc(x.time)+"</td><td>"+esc(x.duration)+"</td></tr>"
+    ).join("");
+  }catch(e){ /* keep prior content */ }
+}
+
+async function poll(){
+  try{
+    const r = await fetch("/api/state");
+    if(!r.ok) throw new Error("http "+r.status);
+    const s = await r.json();
+    $("conn").className = "badge ok";
+    $("conn").innerHTML = "<b>connected</b>";
+    render(s);
+  }catch(e){
+    $("conn").className = "badge warn";
+    $("conn").innerHTML = "<b>reconnecting…</b>";
+  }
+}
+
+$("filter").addEventListener("input", () => { if(lastState) render(lastState); });
+poll();
+loadRequests();
+setInterval(poll, 1000);
+setInterval(loadRequests, 5000);
+</script>
+</body>
+</html>
