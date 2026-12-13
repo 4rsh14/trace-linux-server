@@ -44,6 +44,24 @@ trace-linux-server --snapshot       # JSON state after ~2.5 s → stdout
 trace-linux-server --export         # JSONL log → ~/.local/share/TraceDesk/
 ```
 
+## Install as a command
+
+```sh
+cargo build --release
+./packaging/install.sh              # or: cargo run --release -- install
+trace                               # just run it (web + TUI, or web-only headless)
+trace service status                # start|stop|restart|status|logs
+trace uninstall
+```
+
+`install` drops a `trace` symlink (`~/.local/bin/trace` → the built
+binary) and a systemd user unit (`--system` for `/usr/local` +
+the system unit), then enables the web-only service if systemd is
+there (failures just print a warning). `./packaging/install.sh` /
+`uninstall.sh` are thin wrappers that build if needed and exec
+`trace-linux-server install|uninstall`. The packaged units live in
+[`packaging/`](packaging/) (`trace.service`, `trace-system.service`).
+
 ## Web API
 
 | Endpoint | Description |
@@ -93,6 +111,14 @@ Optional runtime tools (degrades gracefully without): `nft` (firewall
 diffing), `ss` (per-pid transfer counters).
 
 ## systemd example
+
+Packaged units live in [`packaging/trace.service`](packaging/trace.service)
+(user, `WantedBy=default.target`) and
+[`packaging/trace-system.service`](packaging/trace-system.service)
+(system, `WantedBy=multi-user.target`, with the
+`AmbientCapabilities=CAP_NET_RAW CAP_NET_ADMIN` lines present but
+commented out). `trace install` writes the right one for you; to do
+it by hand, replace `__TRACE_BIN__` with the installed binary path:
 
 ```ini
 [Unit]

@@ -1,0 +1,24 @@
+# trace — system systemd unit.
+# Installed to /etc/systemd/system/trace.service by
+# `trace install --system`, or to /usr/lib/systemd/system/ by the
+# AUR package (the __TRACE_BIN__ placeholder is replaced with the
+# installed binary path at install/packaging time).
+#
+# Web-only: the service serves the dashboard; run `trace` in a
+# terminal for the interactive TUI.
+[Unit]
+Description=Trace Linux server monitor (web dashboard)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=__TRACE_BIN__ --web-only
+Restart=on-failure
+RestartSec=2
+# For DNS sniffing / nft diffing / other users' sockets without
+# running the whole service as root, uncomment these two lines:
+#AmbientCapabilities=CAP_NET_RAW CAP_NET_ADMIN
+#CapabilityBoundingSet=CAP_NET_RAW CAP_NET_ADMIN
+
+[Install]
+WantedBy=multi-user.target

@@ -32,4 +32,12 @@ check() {
 package() {
   cd "$pkgname-$pkgver"
   install -Dm755 "target/release/$pkgname" "$pkgdir/usr/bin/$pkgname"
+  # systemd units, with the __TRACE_BIN__ placeholder pointed at the
+  # packaged binary.
+  sed "s|__TRACE_BIN__|/usr/bin/$pkgname|g" packaging/trace.service \
+    > "$srcdir/trace.service"
+  sed "s|__TRACE_BIN__|/usr/bin/$pkgname|g" packaging/trace-system.service \
+    > "$srcdir/trace-system.service"
+  install -Dm644 "$srcdir/trace.service" "$pkgdir/usr/lib/systemd/user/trace.service"
+  install -Dm644 "$srcdir/trace-system.service" "$pkgdir/usr/lib/systemd/system/trace.service"
 }

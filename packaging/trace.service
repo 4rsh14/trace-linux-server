@@ -1,0 +1,19 @@
+# trace — user systemd unit.
+# Installed to ~/.config/systemd/user/trace.service by
+# `trace install --user` (the __TRACE_BIN__ placeholder is replaced
+# with the installed launcher path at install time).
+#
+# Web-only: the service serves the dashboard; run `trace` in a
+# terminal for the interactive TUI.
+[Unit]
+Description=Trace Linux server monitor (web dashboard)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=__TRACE_BIN__ --web-only
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
