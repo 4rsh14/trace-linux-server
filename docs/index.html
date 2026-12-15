@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trace for Linux — Server Edition: headless web + TUI monitor</title>
-<meta name="description" content="Headless Trace for Linux: web dashboard + TUI monitor for servers over SSH or systemd. Same collectors, byte-compatible JSONL with GUI and Windows builds.">
+<meta name="description" content="Headless Trace for Linux: web dashboard + TUI monitor for servers over SSH or systemd, with JSONL output shared with the GUI.">
 <link rel="canonical" href="https://4rsh14.github.io/trace-linux-server/">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
 <meta name="author" content="Arshia (4rsh14)">
@@ -174,7 +174,7 @@
   </section>
 
   <section id="run">
-    <h2>Run it</h2>
+    <h2>Run the server edition</h2>
     <p class="sub">Unprivileged “basic mode” works anywhere (own processes/sockets/files). For DNS sniffing,
        nftables diffing and other users’ sockets/files, run as root — headless has no display-env problem.</p>
 <pre><span class="c"># build once</span>
@@ -229,7 +229,7 @@ trace-linux-server --export      <span class="c"># JSONL log → ~/.local/share/
   </section>
 
   <section id="upstream">
-    <h2>Upstream &amp; credits</h2>
+    <h2>Upstream &amp; credits for the server edition</h2>
     <p class="sub">This is a port of the Windows project
       <a href="https://github.com/sajjadmrx/Trace">sajjadmrx/Trace</a> (Rust + egui/ETW).
       The Server Edition keeps its collectors and event model, replacing ETW with Linux equivalents —
