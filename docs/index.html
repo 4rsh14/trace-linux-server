@@ -10,9 +10,11 @@
 <meta name="author" content="Arshia (4rsh14)">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#0e1217">
+<meta name="color-scheme" content="dark">
 <meta property="og:title" content="Trace for Linux — Server Edition">
 <meta property="og:description" content="Headless web + TUI activity monitor for servers. No GUI, no desktop session needed.">
 <meta property="og:image" content="https://4rsh14.github.io/trace-linux-server/assets/server-dashboard.png">
+<meta property="og:image:secure_url" content="https://4rsh14.github.io/trace-linux-server/assets/server-dashboard.png">
 <meta property="og:image:alt" content="Trace Linux Server web dashboard: CPU, memory, load, GPU and disk cards with a live process table">
 <meta property="og:image:width" content="1440">
 <meta property="og:image:height" content="900">
@@ -22,12 +24,15 @@
 <meta property="og:site_name" content="Trace for Linux">
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@qvkem">
+<meta name="twitter:creator" content="@qvkem">
 <meta name="twitter:title" content="Trace for Linux — Server Edition">
 <meta name="twitter:description" content="Headless web + TUI activity monitor for servers. Same collectors and JSONL as the GUI build.">
 <meta name="twitter:image" content="https://4rsh14.github.io/trace-linux-server/assets/server-dashboard.png">
+<meta name="twitter:image:alt" content="Trace Linux Server web dashboard: CPU, memory, load, GPU and disk cards with a live process table">
 <link rel="icon" href="https://avatars.githubusercontent.com/u/166708340?v=4">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Trace for Linux — Server Edition","applicationCategory":"System Utilities","operatingSystem":"Linux","description":"Headless edition of Trace for Linux: a web dashboard and terminal UI for process, network, DNS, file, firewall, GPU and HTTP-request monitoring on servers, over SSH or systemd.","url":"https://4rsh14.github.io/trace-linux-server/","codeRepository":"https://github.com/4rsh14/trace-linux-server","license":"https://opensource.org/licenses/MIT","isBasedOn":"https://github.com/sajjadmrx/Trace","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Arshia","alternateName":"4rsh14","url":"https://4rsh14.github.io/"},"sameAs":["https://github.com/4rsh14/trace-linux-server","https://4rsh14.github.io/trace-linux/","https://4rsh14.github.io/trace-mac/"]}
+{"@context":"https://schema.org","@graph":[{"@type":"SoftwareApplication","@id":"https://4rsh14.github.io/trace-linux-server/#software","name":"Trace for Linux — Server Edition","applicationCategory":"UtilitiesApplication","applicationSubCategory":"System monitoring","operatingSystem":"Linux","softwareVersion":"1.0.0","description":"Headless edition of Trace for Linux: a web dashboard and terminal UI for process, network, DNS, file, firewall, GPU and HTTP-request monitoring on servers, over SSH or systemd.","url":"https://4rsh14.github.io/trace-linux-server/","codeRepository":"https://github.com/4rsh14/trace-linux-server","downloadUrl":"https://github.com/4rsh14/trace-linux-server/releases","license":"https://opensource.org/licenses/MIT","isBasedOn":"https://github.com/sajjadmrx/Trace","image":"https://4rsh14.github.io/trace-linux-server/assets/server-dashboard.png","screenshot":"https://4rsh14.github.io/trace-linux-server/assets/server-dashboard.png","keywords":"linux server monitor, headless, web dashboard, TUI, processes, network, DNS, nftables, Rust","inLanguage":"en","isAccessibleForFree":true,"dateModified":"2026-12-15","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Arshia","alternateName":"4rsh14","url":"https://4rsh14.github.io/"},"publisher":{"@id":"https://4rsh14.github.io/#person"},"sameAs":["https://github.com/4rsh14/trace-linux-server","https://4rsh14.github.io/trace-linux/","https://4rsh14.github.io/trace-mac/"]},{"@type":"WebPage","@id":"https://4rsh14.github.io/trace-linux-server/#webpage","url":"https://4rsh14.github.io/trace-linux-server/","name":"Trace for Linux — Server Edition: headless web + TUI monitor","inLanguage":"en","isPartOf":{"@id":"https://4rsh14.github.io/#website"},"mainEntity":{"@id":"https://4rsh14.github.io/trace-linux-server/#software"}}]}
 </script>
 <style>
   :root{
@@ -192,21 +197,25 @@ trace-linux-server --export      <span class="c"># JSONL log → ~/.local/share/
   <section id="api">
     <h2>Web API</h2>
     <table>
-      <tr><th>Endpoint</th><th>What it returns</th></tr>
+      <thead>
+        <tr><th scope="col">Endpoint</th><th scope="col">What it returns</th></tr>
+      </thead>
+      <tbody>
       <tr><td><code>GET /</code></td><td>Dashboard page (inline CSS/JS, no CDN)</td></tr>
       <tr><td><code>GET /api/state</code></td><td>Full monitor snapshot JSON (poll ~1 s)</td></tr>
       <tr><td><code>GET /api/export</code></td><td>JSONL of retained events — GUI-compatible</td></tr>
       <tr><td><code>POST /api/select</code></td><td><code>{"pid": 1234}</code> follows a process; <code>0</code> clears</td></tr>
       <tr><td><code>GET /api/requests</code></td><td>Parsed HAR/JSONL exchanges with rendered bodies (secrets masked)</td></tr>
       <tr><td><code>GET /healthz</code></td><td><code>ok</code></td></tr>
+      </tbody>
     </table>
   </section>
 
-  <section>
+  <section id="which-trace">
     <h2>Which Trace do I want?</h2>
     <table>
       <thead>
-        <tr><th scope="col"></th><th scope="col">GUI (trace-linux)</th><th scope="col">Server (this)</th></tr>
+        <tr><th scope="col">Aspect</th><th scope="col">GUI (trace-linux)</th><th scope="col">Server (this)</th></tr>
       </thead>
       <tbody>
       <tr><td><b>Interface</b></td><td>Desktop window (egui, Wayland/Xorg)</td><td>Web dashboard + TUI, no GUI</td></tr>
@@ -218,7 +227,7 @@ trace-linux-server --export      <span class="c"># JSONL log → ~/.local/share/
     </table>
   </section>
 
-  <section>
+  <section id="upstream">
     <h2>Upstream &amp; credits</h2>
     <p class="sub">This is a port of the Windows project
       <a href="https://github.com/sajjadmrx/Trace">sajjadmrx/Trace</a> (Rust + egui/ETW).

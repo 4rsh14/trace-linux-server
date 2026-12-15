@@ -1,9 +1,15 @@
 # Trace for Linux — server edition
 
-Headless edition of [trace-linux](../trace-linux): the same Linux
+[![License: MIT](https://img.shields.io/badge/license-MIT-5be59b)](LICENSE) [![Platform: Linux](https://img.shields.io/badge/platform-Linux-42ddf4)](#privileges) [![Language: Rust](https://img.shields.io/badge/language-Rust-ffc353)](https://www.rust-lang.org/) [![Project page](https://img.shields.io/badge/project_page-4rsh14.github.io-d795ff)](https://4rsh14.github.io/trace-linux-server/)
+
+Headless edition of [trace-linux](https://github.com/4rsh14/trace-linux): the same Linux
 activity collectors, with **no GUI**. Built for servers: run it over
 SSH, under systemd, or in a container, and watch via a web dashboard
 or a terminal UI.
+
+Project page: https://4rsh14.github.io/trace-linux-server/ · Repo: https://github.com/4rsh14/trace-linux-server · GUI edition: https://4rsh14.github.io/trace-linux/
+
+![Trace for Linux Server Edition web dashboard: CPU with per-core bars, memory, load/uptime, NVIDIA GPU and disk I/O cards above a process table listing PID, process, scope, %CPU, RSS, nice, state, PPID and UID](docs/assets/server-dashboard.webp)
 
 Ported from Windows [sajjadmrx/Trace](https://github.com/sajjadmrx/Trace).
 The JSONL event format is byte-compatible with the Windows and GUI
