@@ -3,13 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="google-site-verification" content="X2FVbDhzrzBcgBtq_Lzo5MQYQcBmM1u5a9_6EHPx3Fo" />
 <title>Trace for Linux — Server Edition: headless web + TUI monitor</title>
-<meta name="description" content="Headless edition of Trace for Linux: no GUI. Web dashboard + terminal UI for servers over SSH/systemd. Same collectors, byte-compatible JSONL with the GUI and Windows builds.">
+<meta name="description" content="Headless Trace for Linux: web dashboard + TUI monitor for servers over SSH or systemd. Same collectors, byte-compatible JSONL with GUI and Windows builds.">
+<link rel="canonical" href="https://4rsh14.github.io/trace-linux-server/">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+<meta name="author" content="Arshia (4rsh14)">
+<meta name="theme-color" content="#0e1217">
 <meta property="og:title" content="Trace for Linux — Server Edition">
 <meta property="og:description" content="Headless web + TUI activity monitor for servers. No GUI, no desktop session needed.">
-<meta property="og:image" content="assets/server-dashboard.png">
+<meta property="og:image" content="https://4rsh14.github.io/trace-linux-server/assets/server-dashboard.png">
+<meta property="og:image:alt" content="Trace Linux Server web dashboard: CPU, memory, load, GPU and disk cards with a live process table">
+<meta property="og:image:width" content="1440">
+<meta property="og:image:height" content="900">
+<meta property="og:image:type" content="image/png">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://4rsh14.github.io/trace-linux-server/">
+<meta property="og:site_name" content="Trace for Linux">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Trace for Linux — Server Edition">
+<meta name="twitter:description" content="Headless web + TUI activity monitor for servers. Same collectors and JSONL as the GUI build.">
+<meta name="twitter:image" content="https://4rsh14.github.io/trace-linux-server/assets/server-dashboard.png">
 <link rel="icon" href="https://avatars.githubusercontent.com/u/166708340?v=4">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Trace for Linux — Server Edition","applicationCategory":"System Utilities","operatingSystem":"Linux","description":"Headless edition of Trace for Linux: a web dashboard and terminal UI for process, network, DNS, file, firewall, GPU and HTTP-request monitoring on servers, over SSH or systemd.","url":"https://4rsh14.github.io/trace-linux-server/","codeRepository":"https://github.com/4rsh14/trace-linux-server","license":"https://opensource.org/licenses/MIT","isBasedOn":"https://github.com/sajjadmrx/Trace","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Arshia","alternateName":"4rsh14","url":"https://4rsh14.github.io/"},"sameAs":["https://github.com/4rsh14/trace-linux-server","https://4rsh14.github.io/trace-linux/","https://4rsh14.github.io/trace-mac/"]}
+</script>
 <style>
   :root{
     --bg:#0e1217; --panel:#151a21; --panel2:#0f141a; --border:#303947;
@@ -68,15 +86,15 @@
   ul.clean b{color:var(--text)}
   footer{margin-top:60px;border-top:1px solid var(--border);padding:26px 0 40px;color:var(--dim);font-size:14px}
   footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
-  @media(max-width:640px){nav{display:none}}
+  @media(max-width:640px){header.top .wrap{flex-wrap:wrap}nav{margin-left:0;flex-basis:100%;gap:14px;font-size:14px}}
 </style>
 </head>
 <body>
 
 <header class="top">
   <div class="wrap">
-    <a class="logo" href="./"><img src="https://avatars.githubusercontent.com/u/166708340?v=4" alt="">Trace <span style="color:var(--dim);font-weight:400">Server</span></a>
-    <nav>
+    <a class="logo" href="./"><img src="https://avatars.githubusercontent.com/u/166708340?v=4" alt="4rsh14 avatar">Trace <span style="color:var(--dim);font-weight:400">Server</span></a>
+    <nav aria-label="Primary">
       <a href="#features">Features</a>
       <a href="#run">Run it</a>
       <a href="#api">Web API</a>
@@ -86,10 +104,10 @@
   </div>
 </header>
 
-<div class="wrap">
+<main class="wrap">
 
   <div class="hero">
-    <h1>The monitor, <span class="accent">without the window</span></h1>
+    <h1>Trace for Linux <span class="accent">Server Edition</span>: the monitor, <span class="accent">without the window</span></h1>
     <p class="lede">Trace for Linux — Server Edition is the headless twin of the
       <a href="https://4rsh14.github.io/trace-linux/">GUI build</a>: the same collectors
       (processes, nftables firewall, DNS sniffing, inotify files, <code>ss</code> transfers,
@@ -108,7 +126,7 @@
       <a class="btn" href="https://4rsh14.github.io/trace-linux/">Prefer a GUI? →</a>
     </div>
     <figure class="shot">
-      <img src="assets/server-dashboard.png" alt="Trace Linux Server web dashboard showing CPU, memory, load, GPU and disk cards with a live process table">
+      <img src="assets/server-dashboard.png" width="1440" height="900" fetchpriority="high" decoding="async" alt="Trace Linux Server web dashboard showing CPU, memory, load, GPU and disk cards with a live process table">
       <figcaption>Web dashboard (live capture, unprivileged): CPU + per-core, memory, load/uptime, NVIDIA GPU (GTX 1050 Ti), disk I/O — and the process table, click a row to follow that pid. The same data is in the TUI. The firewall feed shows “offline” because nftables needs root.</figcaption>
     </figure>
   </div>
@@ -186,12 +204,16 @@ trace-linux-server --export      <span class="c"># JSONL log → ~/.local/share/
   <section>
     <h2>Which Trace do I want?</h2>
     <table>
-      <tr><th></th><th>GUI (trace-linux)</th><th>Server (this)</th></tr>
+      <thead>
+        <tr><th scope="col"></th><th scope="col">GUI (trace-linux)</th><th scope="col">Server (this)</th></tr>
+      </thead>
+      <tbody>
       <tr><td><b>Interface</b></td><td>Desktop window (egui, Wayland/Xorg)</td><td>Web dashboard + TUI, no GUI</td></tr>
       <tr><td><b>Best for</b></td><td>Your own desktop/workstation</td><td>Servers, SSH, systemd, containers</td></tr>
       <tr><td><b>Collectors</b></td><td colspan="2">Identical — same processes, firewall, DNS, files, transfers, system &amp; GPU sensors</td></tr>
       <tr><td><b>Log format</b></td><td colspan="2">Byte-compatible JSONL — capture on one, replay on the other (and on Windows)</td></tr>
       <tr><td><b>Site</b></td><td><a href="https://4rsh14.github.io/trace-linux/">4rsh14.github.io/trace-linux</a></td><td><a href="https://4rsh14.github.io/trace-linux-server/">4rsh14.github.io/trace-linux-server</a></td></tr>
+      </tbody>
     </table>
   </section>
 
@@ -206,7 +228,7 @@ trace-linux-server --export      <span class="c"># JSONL log → ~/.local/share/
       all projects: <a href="https://4rsh14.github.io/">4rsh14.github.io</a>.</p>
   </section>
 
-</div>
+</main>
 
 <footer>
   <div class="wrap">
